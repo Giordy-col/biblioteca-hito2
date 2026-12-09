@@ -40,7 +40,9 @@ CREATE TABLE usuarios (
   telefono       varchar(20),
   username       varchar(50)  NOT NULL UNIQUE,
   password_hash  varchar(255) NOT NULL,
-  rol            varchar(20)  NOT NULL CHECK (rol IN ('lector', 'bibliotecario')),
+  -- (Hito 5) los cuatro perfiles de la aplicación pueden tener cuenta
+  rol            varchar(20)  NOT NULL CHECK (rol IN ('lector', 'bibliotecario',
+                                                     'administrador', 'auditor')),
   estado         varchar(20)  NOT NULL CHECK (estado IN ('activo', 'inactivo', 'suspendido'))
 );
 

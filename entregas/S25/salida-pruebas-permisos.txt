@@ -1,0 +1,206 @@
+SET search_path TO biblioteca, public;
+SET
+DELETE FROM usuarios WHERE username LIKE 'prueba_%';
+DELETE 0
+SET ROLE bib_lector;
+SET
+SELECT count(*) FROM catalogo;
+ count 
+-------
+    32
+(1 row)
+
+SELECT titulo, fecha_esperada, en_mora FROM prestamos_de('1000000007');
+    titulo     | fecha_esperada | en_mora 
+---------------+----------------+---------
+ Matilda       | 2026-11-23     | t
+ El principito | 2026-11-13     | t
+(2 rows)
+
+SELECT * FROM libros;
+psql:/scripts/pruebas-permisos.sql:30: ERROR:  permission denied for table libros
+SELECT * FROM prestamos;
+psql:/scripts/pruebas-permisos.sql:31: ERROR:  permission denied for table prestamos
+SELECT * FROM reporte_morosos;
+psql:/scripts/pruebas-permisos.sql:32: ERROR:  permission denied for view reporte_morosos
+CALL registrar_prestamo('1000000001', '9780000000001-001', '9000000001');
+psql:/scripts/pruebas-permisos.sql:33: ERROR:  permission denied for procedure registrar_prestamo
+RESET ROLE;
+RESET
+SET ROLE bib_bibliotecario;
+SET
+CALL registrar_prestamo('1000000001', '9780000000001-001', '9000000001');
+psql:/scripts/pruebas-permisos.sql:44: NOTICE:  Préstamo 27 registrado: lector 1000000001, ejemplar 9780000000001-001, hasta 2026-12-23
+CALL
+SELECT estado FROM ejemplares WHERE codigo_inventario = '9780000000001-001';
+  estado  
+----------
+ prestado
+(1 row)
+
+SELECT count(*) FROM ejemplares_descuadre;
+ count 
+-------
+     0
+(1 row)
+
+SELECT * FROM prestamo_auditoria;
+psql:/scripts/pruebas-permisos.sql:51: ERROR:  permission denied for table prestamo_auditoria
+CALL registrar_prestamo('1000000007', '9780000000001-002', '9000000001');
+psql:/scripts/pruebas-permisos.sql:54: ERROR:  El lector 1000000007 está en mora; no puede tomar préstamos
+CONTEXT:  PL/pgSQL function registrar_prestamo(character varying,character varying,character varying,integer) line 29 at RAISE
+CALL registrar_prestamo('1000000003', '9780000000001-002', '9000000001');
+psql:/scripts/pruebas-permisos.sql:55: ERROR:  El lector 1000000003 ya tiene 5 préstamos abiertos (máx. 3)
+CONTEXT:  PL/pgSQL function registrar_prestamo(character varying,character varying,character varying,integer) line 36 at RAISE
+INSERT INTO prestamos (fecha_prestamo, fecha_esperada, ejemplar_id, lector_id, bibliotecario_id)
+VALUES (CURRENT_DATE, CURRENT_DATE + 14, 2, 1, 21);
+psql:/scripts/pruebas-permisos.sql:60: ERROR:  permission denied for table prestamos
+DELETE FROM devoluciones;
+psql:/scripts/pruebas-permisos.sql:61: ERROR:  permission denied for table devoluciones
+SELECT max(id_prestamo) AS ultimo FROM prestamos 
+CALL registrar_devolucion(27);
+psql:/scripts/pruebas-permisos.sql:66: NOTICE:  Devolución registrada para el préstamo 27
+CALL
+SELECT estado FROM ejemplares WHERE codigo_inventario = '9780000000001-001';
+   estado   
+------------
+ disponible
+(1 row)
+
+SELECT count(*) FROM ejemplares_descuadre;
+ count 
+-------
+     0
+(1 row)
+
+UPDATE libros SET editorial = 'Sudamericana' WHERE isbn = '9780000000001';
+UPDATE 1
+DELETE FROM libros WHERE isbn = '9780000000001';
+psql:/scripts/pruebas-permisos.sql:72: ERROR:  permission denied for table libros
+SELECT count(*) FROM usuarios WHERE rol = 'lector';
+ count 
+-------
+    20
+(1 row)
+
+SELECT username, password_hash FROM usuarios;
+psql:/scripts/pruebas-permisos.sql:76: ERROR:  permission denied for table usuarios
+INSERT INTO usuarios (documento, nombre, correo, username, password_hash, rol, estado)
+VALUES ('9000000099', 'X', 'x@correo-ejemplo.edu.co', 'x', 'x', 'administrador', 'activo');
+psql:/scripts/pruebas-permisos.sql:78: ERROR:  permission denied for table usuarios
+RESET ROLE;
+RESET
+SET ROLE bib_administrador;
+SET
+SELECT username, rol, estado FROM usuarios WHERE rol = 'bibliotecario';
+   username    |      rol      | estado 
+---------------+---------------+--------
+ biblio_prueba | bibliotecario | activo
+(1 row)
+
+SELECT * FROM usuarios;
+psql:/scripts/pruebas-permisos.sql:86: ERROR:  permission denied for table usuarios
+INSERT INTO usuarios (documento, nombre, correo, username, password_hash, rol, estado)
+VALUES ('9000000002', 'Auditora de Prueba', 'auditora.prueba@correo-ejemplo.edu.co',
+        'prueba_auditor', crypt('auditor123', gen_salt('bf')), 'auditor', 'activo');
+INSERT 0 1
+UPDATE usuarios SET nombre = 'Otro nombre' WHERE username = 'prueba_auditor';
+psql:/scripts/pruebas-permisos.sql:92: ERROR:  permission denied for table usuarios
+DELETE FROM usuarios WHERE username = 'prueba_auditor';
+psql:/scripts/pruebas-permisos.sql:93: ERROR:  permission denied for table usuarios
+SELECT * FROM libros;
+psql:/scripts/pruebas-permisos.sql:94: ERROR:  permission denied for table libros
+RESET ROLE;
+RESET
+SET ROLE bib_autenticador;
+SET
+SELECT rol, documento FROM cuenta_para_login('prueba_auditor');
+   rol   | documento  
+---------+------------
+ auditor | 9000000002
+(1 row)
+
+SELECT password_hash = crypt('auditor123', password_hash) AS clave_ok
+FROM   cuenta_para_login('prueba_auditor');
+ clave_ok 
+----------
+ t
+(1 row)
+
+SELECT password_hash = crypt('otra-clave', password_hash) AS clave_ok
+FROM   cuenta_para_login('prueba_auditor');
+ clave_ok 
+----------
+ f
+(1 row)
+
+SELECT * FROM usuarios;
+psql:/scripts/pruebas-permisos.sql:107: ERROR:  permission denied for table usuarios
+SELECT * FROM prestamos_de('1000000001');
+psql:/scripts/pruebas-permisos.sql:108: ERROR:  permission denied for function prestamos_de
+RESET ROLE;
+RESET
+SET ROLE bib_administrador;
+SET
+UPDATE usuarios SET estado = 'inactivo' WHERE username = 'prueba_auditor';
+UPDATE 1
+RESET ROLE;
+RESET
+SET ROLE bib_autenticador;
+SET
+SELECT count(*) FROM cuenta_para_login('prueba_auditor');
+ count 
+-------
+     0
+(1 row)
+
+RESET ROLE;
+RESET
+SET ROLE bib_auditor;
+SET
+SELECT * FROM reporte_morosos;
+ documento  |           nombre           |                 correo                 |  telefono  | prestamos_en_mora 
+------------+----------------------------+----------------------------------------+------------+-------------------
+ 1000000008 | Andrés Felipe Vargas Ortiz | andres.vargas@correo-ejemplo.edu.co    | 3001000008 |                 1
+ 1000000007 | Isabella Ramírez Castro    | isabella.ramirez@correo-ejemplo.edu.co | 3001000007 |                 2
+(2 rows)
+
+SELECT count(*) FROM reporte_prestamos_mora;
+ count 
+-------
+     3
+(1 row)
+
+SELECT accion, count(*) FROM prestamo_auditoria GROUP BY accion;
+   accion   | count 
+------------+-------
+ prestamo   |     1
+ devolucion |     1
+(2 rows)
+
+SELECT * FROM usuarios;
+psql:/scripts/pruebas-permisos.sql:126: ERROR:  permission denied for table usuarios
+SELECT * FROM prestamos;
+psql:/scripts/pruebas-permisos.sql:127: ERROR:  permission denied for table prestamos
+CALL registrar_devolucion(1);
+psql:/scripts/pruebas-permisos.sql:128: ERROR:  permission denied for procedure registrar_devolucion
+RESET ROLE;
+RESET
+SELECT rolname, rolsuper, rolcanlogin FROM pg_roles
+WHERE  rolname LIKE 'bib_%' ORDER BY rolname;
+      rolname      | rolsuper | rolcanlogin 
+-------------------+----------+-------------
+ bib_administrador | f        | t
+ bib_auditor       | f        | t
+ bib_autenticador  | f        | t
+ bib_bibliotecario | f        | t
+ bib_lector        | f        | t
+(5 rows)
+
+SELECT count(*) AS tablas_de_roles_bib FROM pg_tables
+WHERE  schemaname = 'biblioteca' AND tableowner LIKE 'bib_%';
+ tablas_de_roles_bib 
+---------------------
+                   0
+(1 row)
+

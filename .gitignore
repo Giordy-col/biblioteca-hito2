@@ -14,3 +14,6 @@ node/proyecto/*
 
 # Variables de entorno locales (si el estudiante personalizó credenciales/puertos).
 .env
+
+# Respaldos de la base (Hito 5): se documenta el comando, no se sube el archivo.
+*.dump

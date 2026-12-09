@@ -9,8 +9,8 @@ Base de datos de una biblioteca en PostgreSQL: catálogo de libros y ejemplares,
 Desde la raíz de este repositorio, que trae su propio `docker-compose.yml`:
 
 ```bash
-# Los scripts de postgres/init/ (01_esquema.sql y 02_programacion.sql) solo se
-# ejecutan la primera vez, cuando postgres/data está vacía.
+# Los scripts de postgres/init/ (01_esquema, 02_programacion, 03_vistas y
+# 05_roles) solo se ejecutan la primera vez, cuando postgres/data está vacía.
 docker compose up -d
 
 # Carga de datos y pruebas
@@ -19,7 +19,12 @@ docker compose exec postgres psql -U curso -d curso -f /scripts/carga-lectores.s
 docker compose exec postgres psql -U curso -d curso -f /scripts/datos-prueba.sql
 docker compose exec postgres psql -U curso -d curso -f /scripts/reportes.sql
 docker compose exec postgres psql -U curso -d curso -f /scripts/pruebas-programacion.sql
+
+# Hito 5: permisos (correr datos-prueba.sql justo antes)
+docker compose exec postgres psql -U curso -d curso -e -f /scripts/pruebas-permisos.sql
 ```
+
+En una base que ya existía (sin volver a correr `init/`), los scripts del Hito 5 se corren a mano, en este orden: `vistas.sql` y luego `roles.sql`.
 
 ## Estructura
 
@@ -30,7 +35,10 @@ docker compose exec postgres psql -U curso -d curso -f /scripts/pruebas-programa
 | `postgres/scripts/carga-*.sql`, `datos/` | Carga de libros y lectores desde CSV, con bitácora de rechazos | 2 |
 | `postgres/scripts/datos-prueba.sql`, `reportes.sql` | Datos de prueba y los 4 reportes | 2 |
 | `postgres/scripts/programacion.sql`, `pruebas-programacion.sql` | Lógica en la base de datos y su batería de pruebas | 4 |
-| `entregas/` | Entregas de los talleres (S16, S20) y documento de normalización | 2 y 3 |
+| `postgres/init/03_vistas.sql` | Los 4 reportes como vistas, `catalogo`, `prestamos_de` y `cuenta_para_login` (copia de `vistas.sql`) | 5 |
+| `postgres/init/05_roles.sql` | Roles por perfil y sus permisos (copia de `roles.sql`) | 5 |
+| `postgres/scripts/pruebas-permisos.sql` | Batería de permisos: lo que cada rol debe poder y no poder hacer | 5 |
+| `entregas/` | Entregas de los talleres (S16, S20, S22, S25), documento de normalización y matriz de permisos | 2 a 5 |
 
 ## Lógica en la base de datos
 
@@ -62,3 +70,39 @@ Reglas del proyecto que implementa la base:
 - Ningún trigger reacciona al paso del tiempo: la mora se calcula al consultar, con `lector_en_mora`.
 
 **Verificación de la desnormalización:** `SELECT * FROM ejemplares_descuadre;` debe devolver **0 filas**. Las pruebas la consultan antes y después de prestar y devolver.
+
+## Roles y permisos (Hito 5)
+
+Cada perfil de la aplicación se conecta con su propio rol de PostgreSQL. Ninguno es superusuario: `curso` es solo para administrar, y la API nunca se conecta con él. La matriz completa y las decisiones están en [`entregas/S25/matriz-permisos.md`](entregas/S25/matriz-permisos.md).
+
+| Rol | Perfil | Contraseña **de desarrollo** |
+|---|---|---|
+| `bib_lector` | Lector: catálogo y su propio historial | `lector2026` |
+| `bib_bibliotecario` | Bibliotecario: catálogo, préstamos y devoluciones (solo con procedimientos) | `bibliotecario2026` |
+| `bib_administrador` | Administrador: cuentas (sin leer los hashes) | `admin2026` |
+| `bib_auditor` | Auditor: los 4 reportes | `auditor2026` |
+| `bib_autenticador` | La API, para verificar el login (`cuenta_para_login`) | `login2026` |
+
+Estas contraseñas son solo para el entorno del curso. En S26 la API las lee de variables de entorno, con estos valores por defecto.
+
+**Cuándo volver a correr `roles.sql`:**
+- Después de `01_esquema.sql`, que recrea el esquema y con él se pierden los permisos.
+- Después de `programacion.sql` o `vistas.sql`, porque `CREATE OR REPLACE` vuelve las rutinas `SECURITY INVOKER`.
+
+## Respaldo
+
+Respaldo del esquema en formato propio. El archivo `.dump` no se sube al repositorio (`.gitignore`).
+
+```bash
+docker compose exec -T postgres pg_dump -U curso -d curso -n biblioteca -Fc > biblioteca.dump
+docker compose exec -T postgres pg_restore -l < biblioteca.dump      # contenido, con las líneas ACL (permisos)
+
+# Comprobarlo restaurándolo en otra base
+docker compose exec -T postgres psql -U curso -d curso -c "CREATE DATABASE copia;"
+docker compose exec -T postgres psql -U curso -d copia -c "CREATE EXTENSION IF NOT EXISTS pgcrypto SCHEMA public;"
+docker compose exec -T postgres pg_restore -U curso -d copia < biblioteca.dump
+docker compose exec -T postgres psql -U curso -d copia -c "SELECT count(*) FROM biblioteca.prestamos;"
+docker compose exec -T postgres psql -U curso -d curso -c "DROP DATABASE copia;"
+```
+
+El respaldo trae tablas, datos, rutinas, triggers y `GRANT`, pero **no los roles**, porque son del servidor. En otro servidor hay que crearlos primero con `roles.sql`, o respaldarlos con `pg_dumpall --roles-only`. Tampoco trae `pgcrypto`, que vive en `public`. Comprobado: con los datos de prueba, `copia` queda con los mismos conteos (32 libros, 94 ejemplares, 21 usuarios, 26 préstamos, 17 devoluciones) y los mismos permisos.
