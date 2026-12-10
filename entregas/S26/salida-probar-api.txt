@@ -1,0 +1,92 @@
+Probando http://localhost:3100
+
+Sesión
+  ✔ 200 POST   /login  bibliotecario entra
+  ✔ 401 POST   /login  contraseña equivocada · Usuario o contraseña incorrectos
+  ✔ 401 POST   /login  usuario que no existe: mismo 401 · Usuario o contraseña incorrectos
+  ✔ 400 POST   /login  sin datos · Se requieren usuario y contrasena
+  ✔ 401 GET    /libros  catálogo sin sesión · Debe iniciar sesión
+  ✔ 404 GET    /no-existe  ruta que no existe · No existe GET /no-existe
+
+Lector
+  ✔ 200 GET    /libros?q=soledad  buscar en el catálogo
+  ✔ 200 GET    /libros/9780000000001  un libro
+  ✔ 404 GET    /libros/9780000000999  un libro que no existe · No existe un libro activo con ese ISBN
+  ✔ 200 GET    /mis-prestamos  su historial (Isabella, 2 en mora)
+  ✔ 200 GET    /sesion  quién soy
+  ✔ 403 GET    /lectores  listar lectores · El perfil lector no puede hacer esta operación
+  ✔ 403 POST   /prestamos  prestarse un libro · El perfil lector no puede hacer esta operación
+  ✔ 403 GET    /reportes/morosos  ver un reporte · El perfil lector no puede hacer esta operación
+  ✔ 403 POST   /libros  crear un libro · El perfil lector no puede hacer esta operación
+
+Bibliotecario: libros
+  ✔ 201 POST   /libros  registrar un libro con 2 ejemplares
+  ✔ 409 POST   /libros  el mismo ISBN otra vez · Ya existe un registro con ese valor
+  ✔ 400 POST   /libros  ISBN mal formado · El ISBN debe tener 13 dígitos
+  ✔ 400 POST   /libros  año fuera de rango (CHECK de la tabla) · Un valor no cumple una regla de la tabla
+  ✔ 200 PUT    /libros/9789580000099  modificar el libro
+  ✔ 404 PUT    /libros/9780000000999  modificar un libro que no existe · No existe un libro con ese ISBN
+  ✔ 201 POST   /libros/9789580000099/ejemplares  agregar 1 ejemplar
+  ✔ 200 GET    /libros/9789580000099/ejemplares  listar sus ejemplares
+  ✔ 200 PATCH  /ejemplares/9789580000099-002  marcar un ejemplar como perdido
+  ✔ 400 PATCH  /ejemplares/9789580000099-002  estado de ejemplar no válido · estado debe ser disponible, perdido o baja
+
+Bibliotecario: lectores
+  ✔ 201 POST   /lectores  registrar a Laura
+  ✔ 409 POST   /lectores  otro lector con el mismo correo · Ya existe un registro con ese valor
+  ✔ 400 POST   /lectores  documento no numérico · El documento debe tener entre 6 y 15 dígitos
+  ✔ 200 GET    /lectores?q=1000000099  buscar a Laura
+  ✔ 200 PUT    /lectores/1000000099  modificar su teléfono
+  ✔ 404 GET    /lectores/1999999999  un lector que no existe · No existe un lector con ese documento
+  ✔ 200 GET    /mis-prestamos  Laura entra con su documento como contraseña
+
+Bibliotecario: préstamos (reglas del Hito 4)
+  ✔ 201 POST   /prestamos  prestarle a Laura un ejemplar
+  ✔ 422 POST   /prestamos  el mismo ejemplar a otro lector (R4) · El ejemplar 9789580000099-001 no está disponible (estado: prestado, con préstamo abierto: sí)
+  ✔ 422 POST   /prestamos  lector en mora (R2) · El lector 1000000007 está en mora; no puede tomar préstamos
+  ✔ 422 POST   /prestamos  lector con 5 abiertos (R3) · El lector 1000000003 ya tiene 5 préstamos abiertos (máx. 3)
+  ✔ 422 POST   /prestamos  ejemplar perdido · El ejemplar 9789580000099-002 está en estado perdido; no se puede prestar
+  ✔ 409 PATCH  /ejemplares/9789580000099-001  ejemplar prestado no se marca perdido · El ejemplar está prestado: primero hay que registrar la devolución
+  ✔ 200 GET    /prestamos?abiertos=true  préstamos abiertos
+  ✔ 200 GET    /lectores/1000000099/prestamos  el historial de Laura (bibliotecario)
+  ✔ 200 POST   /prestamos/27/devolucion  registrar la devolución
+  ✔ 422 POST   /prestamos/27/devolucion  devolver otra vez · El préstamo 27 ya fue devuelto
+  ✔ 400 POST   /prestamos/abc/devolucion  id de préstamo no numérico · Un valor no tiene el formato esperado
+  ✔ 204 DELETE /lectores/1000000099  dar de baja a Laura
+  ✔ 422 POST   /prestamos  prestarle a una lectora inactiva (R1) · El lector 1000000099 no está activo (estado: inactivo)
+  ✔ 401 POST   /login  Laura inactiva ya no entra · Usuario o contraseña incorrectos
+  ✔ 204 DELETE /libros/9789580000099  dar de baja el libro
+  ✔ 404 DELETE /libros/9789580000099  darlo de baja otra vez · No existe un libro activo con ese ISBN
+  ✔ 404 GET    /libros/9789580000099  el lector ya no lo ve en el catálogo · No existe un libro activo con ese ISBN
+  ✔ 403 GET    /reportes/morosos  ver un reporte · El perfil bibliotecario no puede hacer esta operación
+  ✔ 403 GET    /cuentas  listar cuentas · El perfil bibliotecario no puede hacer esta operación
+
+Administrador
+  ✔ 200 GET    /cuentas?perfil=bibliotecario  listar bibliotecarios
+  ✔ 400 POST   /cuentas  contraseña corta · La contraseña debe tener al menos 8 caracteres
+  ✔ 400 POST   /cuentas  crear un lector por aquí · perfil debe ser bibliotecario, auditor o administrador (los lectores se registran en /lectores)
+  ✔ 201 POST   /cuentas  crear la cuenta de Pedro
+  ✔ 409 POST   /cuentas  el mismo usuario otra vez · Ya existe un registro con ese valor
+  ✔ 200 POST   /login  Pedro entra
+  ✔ 200 PATCH  /cuentas/26  desactivar a Pedro
+  ✔ 401 POST   /login  Pedro ya no entra · Usuario o contraseña incorrectos
+  ✔ 400 PATCH  /cuentas/26  cambio vacío · Envíe al menos uno de: estado, perfil, contrasena
+  ✔ 404 PATCH  /cuentas/999999  una cuenta que no existe · No existe una cuenta con ese id
+  ✔ 409 PATCH  /cuentas/22  desactivar su propia cuenta · No puede desactivar ni cambiar el perfil de su propia cuenta
+  ✔ 403 GET    /libros  consultar el catálogo · El perfil administrador no puede hacer esta operación
+
+Auditor
+  ✔ 200 GET    /reportes  lista de reportes
+  ✔ 200 GET    /reportes/top-libros  los 20 libros más prestados
+  ✔ 200 GET    /reportes/mas-lectores  los que más leen (2 empatados)
+  ✔ 200 GET    /reportes/morosos  lectores morosos (2)
+  ✔ 200 GET    /reportes/prestamos-mora  préstamos en mora (3)
+  ✔ 404 GET    /reportes/usuarios  un reporte que no existe · No existe el reporte usuarios
+  ✔ 403 GET    /lectores  listar lectores · El perfil auditor no puede hacer esta operación
+  ✔ 403 POST   /prestamos  registrar un préstamo · El perfil auditor no puede hacer esta operación
+
+Cerrar sesión
+  ✔ 204 POST   /logout  cerrar la sesión del auditor
+  ✔ 401 GET    /reportes  el token ya no sirve · Debe iniciar sesión
+
+73 pasaron, 0 fallaron

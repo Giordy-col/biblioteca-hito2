@@ -22,6 +22,9 @@ docker compose exec postgres psql -U curso -d curso -f /scripts/pruebas-programa
 
 # Hito 5: permisos (correr datos-prueba.sql justo antes)
 docker compose exec postgres psql -U curso -d curso -e -f /scripts/pruebas-permisos.sql
+
+# Hito 5: cuentas de prueba para los 4 perfiles (después de datos-prueba.sql)
+docker compose exec postgres psql -U curso -d curso -f /scripts/cuentas-prueba.sql
 ```
 
 En una base que ya existía (sin volver a correr `init/`), los scripts del Hito 5 se corren a mano, en este orden: `vistas.sql` y luego `roles.sql`.
@@ -38,6 +41,8 @@ En una base que ya existía (sin volver a correr `init/`), los scripts del Hito 
 | `postgres/init/03_vistas.sql` | Los 4 reportes como vistas, `catalogo`, `prestamos_de` y `cuenta_para_login` (copia de `vistas.sql`) | 5 |
 | `postgres/init/05_roles.sql` | Roles por perfil y sus permisos (copia de `roles.sql`) | 5 |
 | `postgres/scripts/pruebas-permisos.sql` | Batería de permisos: lo que cada rol debe poder y no poder hacer | 5 |
+| `postgres/scripts/cuentas-prueba.sql` | Cuentas de prueba de administrador y auditor (y limpieza de la batería de la API) | 5 |
+| `api/` | API REST en Node.js (Express) con documentación OpenAPI (ver sección "API") | 5 |
 | `entregas/` | Entregas de los talleres (S16, S20, S22, S25), documento de normalización y matriz de permisos | 2 a 5 |
 
 ## Lógica en la base de datos
@@ -106,3 +111,99 @@ docker compose exec -T postgres psql -U curso -d curso -c "DROP DATABASE copia;"
 ```
 
 El respaldo trae tablas, datos, rutinas, triggers y `GRANT`, pero **no los roles**, porque son del servidor. En otro servidor hay que crearlos primero con `roles.sql`, o respaldarlos con `pg_dumpall --roles-only`. Tampoco trae `pgcrypto`, que vive en `public`. Comprobado: con los datos de prueba, `copia` queda con los mismos conteos (32 libros, 94 ejemplares, 21 usuarios, 26 préstamos, 17 devoluciones) y los mismos permisos.
+
+## API
+
+API REST en Node.js (Express 5 + `pg`) en la carpeta [`api/`](api/). La GUI nunca se conecta a la base: todo pasa por la API, que se conecta a PostgreSQL con **un pool por perfil**, cada uno con su rol `bib_*`. Al arrancar comprueba que ningún rol sea superusuario. Las reglas de negocio no se repiten en JavaScript: la API llama a los procedimientos del Hito 4 y traduce los errores de la base a códigos HTTP (`src/errores.js`). Por ejemplo, `P0001` pasa a 422 con el mensaje del procedimiento, `23505` a 409 y `42501` a 403.
+
+### Cómo levantarla
+
+Con el entorno Docker del curso:
+
+```bash
+# 1. La base, en este orden (si se recrea el esquema, se pierden los permisos)
+docker compose exec postgres psql -U curso -d curso -f /scripts/01_esquema.sql      # solo si se quiere empezar de cero
+docker compose exec postgres psql -U curso -d curso -f /scripts/programacion.sql
+docker compose exec postgres psql -U curso -d curso -f /scripts/vistas.sql
+docker compose exec postgres psql -U curso -d curso -f /scripts/carga-libros.sql
+docker compose exec postgres psql -U curso -d curso -f /scripts/carga-lectores.sql
+docker compose exec postgres psql -U curso -d curso -f /scripts/datos-prueba.sql
+docker compose exec postgres psql -U curso -d curso -f /scripts/cuentas-prueba.sql
+docker compose exec postgres psql -U curso -d curso -f /scripts/roles.sql
+
+# 2. El código: copiar el CONTENIDO de api/ en node/proyecto/
+#    (package.json debe quedar en node/proyecto/package.json)
+cp -R api/. node/proyecto/
+
+# 3. Arrancar (o reiniciar) el contenedor: hace npm install y npm run dev
+docker compose restart node
+docker compose logs -f node
+```
+
+En los logs debe aparecer:
+
+```
+Verificando las conexiones a PostgreSQL...
+  autenticador  → rol bib_autenticador (superusuario: no)
+  lector        → rol bib_lector (superusuario: no)
+  bibliotecario → rol bib_bibliotecario (superusuario: no)
+  administrador → rol bib_administrador (superusuario: no)
+  auditor       → rol bib_auditor (superusuario: no)
+API en http://localhost:3000  ·  documentación en http://localhost:3000/docs
+```
+
+Si aparece `password authentication failed for user "bib_…"`, falta correr `roles.sql`.
+
+### Documentación y pruebas
+
+- **Documentación interactiva (OpenAPI + Scalar):** `http://localhost:3000/docs`. El documento OpenAPI está en `http://localhost:3000/openapi.json`. Para probar una ruta: `POST /login`, copiar el token y pegarlo como *Bearer*.
+- **Batería automática:** [`api/probar-api.js`](api/probar-api.js) tiene 73 casos. Para cada perfil prueba peticiones que deben pasar y otras que deben fallar con 401, 403, 404, 409 y 422, y compara el código de cada respuesta con el esperado. Antes de correrla hay que recargar `datos-prueba.sql` y `cuentas-prueba.sql`. Se corre con `docker compose exec node node probar-api.js`. La última línea debe ser `73 pasaron, 0 fallaron`.
+- **Colección manual:** [`api/pruebas.http`](api/pruebas.http), para VS Code con la extensión REST Client.
+
+### Cuentas de prueba
+
+| Perfil | Usuario | Contraseña | Viene de |
+|---|---|---|---|
+| lector | `1000000001` (o el documento de cualquier lector) | el mismo documento | `carga-lectores.sql` |
+| lector en mora | `1000000007` (Isabella) | `1000000007` | `carga-lectores.sql` + `datos-prueba.sql` |
+| bibliotecario | `biblio_prueba` | `9000000001` | `datos-prueba.sql` |
+| administrador | `admin_prueba` | `admin2026` | `cuentas-prueba.sql` |
+| auditor | `auditor_prueba` | `auditor2026` | `cuentas-prueba.sql` |
+
+Todas se guardan como hash bcrypt (`$2a$` con `pgcrypto`, o `$2b$` las que crea la API con `bcryptjs`), nunca en claro. Son contraseñas de desarrollo.
+
+### Endpoints
+
+| Método | Ruta | Perfil | Qué hace en la base |
+|---|---|---|---|
+| `POST` | `/login` | cualquiera | `cuenta_para_login(usuario)` con `bib_autenticador`, y `bcrypt.compare` |
+| `POST` | `/logout` | con sesión | Borra la sesión |
+| `GET` | `/sesion` | con sesión | Usuario, perfil y documento de la sesión |
+| `GET` | `/libros?q=` | lector, bibliotecario | `SELECT` en la vista `catalogo` |
+| `GET` | `/libros/{isbn}` | lector, bibliotecario | `SELECT` en `catalogo` |
+| `POST` | `/libros` | bibliotecario | Transacción: categoría, `INSERT INTO libros`, autores, `libro_autor` y n ejemplares |
+| `PUT` | `/libros/{isbn}` | bibliotecario | `UPDATE libros` (y reemplaza autores si se envían) |
+| `DELETE` | `/libros/{isbn}` | bibliotecario | `UPDATE libros SET estado = 'baja'` (no borra) |
+| `GET`, `POST` | `/libros/{isbn}/ejemplares` | bibliotecario | Lista ejemplares / `INSERT INTO ejemplares` |
+| `PATCH` | `/ejemplares/{codigo}` | bibliotecario | Marca un ejemplar disponible, perdido o de baja (no uno prestado) |
+| `GET` | `/lectores?q=` | bibliotecario | `usuarios` con `rol = 'lector'`, más `lector_en_mora` y `prestamos_abiertos` |
+| `GET` | `/lectores/{documento}` | bibliotecario | Un lector |
+| `POST` | `/lectores` | bibliotecario | `CALL registrar_lector(…)` con el hash bcrypt calculado en la API |
+| `PUT` | `/lectores/{documento}` | bibliotecario | `UPDATE usuarios` (nombre, correo, teléfono) |
+| `PATCH` | `/lectores/{documento}` | bibliotecario | Cambia el estado (activo, suspendido, inactivo) |
+| `DELETE` | `/lectores/{documento}` | bibliotecario | `UPDATE usuarios SET estado = 'inactivo'` (no borra) |
+| `GET` | `/lectores/{documento}/prestamos` | bibliotecario | `prestamos_de(documento)` |
+| `GET` | `/prestamos?abiertos=&documento=` | bibliotecario | `SELECT` en `prestamos` y `devoluciones` |
+| `GET` | `/prestamos/{id}` | bibliotecario | Un préstamo |
+| `POST` | `/prestamos` | bibliotecario | `CALL registrar_prestamo(lector, ejemplar, bibliotecario de la sesión, días)` |
+| `POST` | `/prestamos/{id}/devolucion` | bibliotecario | `CALL registrar_devolucion(id, fecha)` |
+| `GET` | `/mis-prestamos` | lector | `prestamos_de(documento de la sesión)` |
+| `GET` | `/reportes` | auditor | Nombres de los 4 reportes |
+| `GET` | `/reportes/{nombre}` | auditor | `SELECT` en la vista del reporte (`top-libros`, `mas-lectores`, `morosos`, `prestamos-mora`), con el nombre sacado de una lista blanca |
+| `GET` | `/cuentas?perfil=` | administrador | `usuarios` sin `password_hash` |
+| `POST` | `/cuentas` | administrador | `INSERT INTO usuarios` (bibliotecario, auditor o administrador) con el hash bcrypt |
+| `PATCH` | `/cuentas/{id}` | administrador | Cambia estado, perfil o contraseña |
+
+**Carga masiva por CSV:** no está expuesta en la API. Se hace con los scripts SQL del Hito 2 (`carga-libros.sql` y `carga-lectores.sql`), como permite la guía de S26.
+
+**Dos capas de control:** la API decide qué perfil puede usar cada ruta (`requiere(...)`), y la base decide qué puede hacer cada rol. Si una ruta se programara mal, la base respondería `permission denied` (403) y el error no pasaría.

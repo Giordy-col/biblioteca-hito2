@@ -148,3 +148,35 @@ AS $$
     WHERE  u.username = p_username
       AND  u.estado = 'activo';
 $$;
+
+-- ---------------------------------------------------------------------
+-- (S26) Registrar un lector desde la API. Es la ÚNICA forma en que el
+-- bibliotecario crea usuarios: no tiene INSERT sobre usuarios, así que no
+-- puede crear cuentas de bibliotecario ni de administrador. El rol queda
+-- fijo en 'lector' y el username es el documento (igual que la carga CSV
+-- del Hito 2). La contraseña llega ya convertida en hash bcrypt por la API;
+-- la base solo comprueba que lo parezca.
+-- p_id es INOUT: el CALL devuelve el id del usuario creado.
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE PROCEDURE registrar_lector(
+    p_documento  varchar,
+    p_nombre     varchar,
+    p_correo     varchar,
+    p_telefono   varchar,
+    p_hash       varchar,
+    INOUT p_id   integer DEFAULT NULL
+)
+LANGUAGE plpgsql
+SECURITY DEFINER SET search_path = biblioteca, pg_temp
+AS $$
+BEGIN
+    IF p_hash IS NULL OR p_hash NOT LIKE '$2_$%' THEN
+        RAISE EXCEPTION 'La contraseña debe llegar como hash bcrypt';
+    END IF;
+    INSERT INTO usuarios (documento, nombre, correo, telefono, username,
+                          password_hash, rol, estado)
+    VALUES (p_documento, p_nombre, lower(p_correo), p_telefono, p_documento,
+            p_hash, 'lector', 'activo')
+    RETURNING id_usuario INTO p_id;
+END;
+$$;

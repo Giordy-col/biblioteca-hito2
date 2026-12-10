@@ -17,3 +17,6 @@ node/proyecto/*
 
 # Respaldos de la base (Hito 5): se documenta el comando, no se sube el archivo.
 *.dump
+
+# Dependencias de la API (se instalan con npm install)
+node_modules/

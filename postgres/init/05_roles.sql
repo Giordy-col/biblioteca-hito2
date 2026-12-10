@@ -4,7 +4,7 @@
 -- con el mínimo privilegio. Implementa la matriz de
 -- entregas/S25/matriz-permisos.md (cada bloque dice qué fila).
 --
--- Requiere: 01_esquema.sql, 02_programacion.sql y 03_vistas.sql.
+-- Requiere: 01_esquema.sql, 02_programacion.sql y 03_vistas.sql (vistas.sql).
 -- Uso:
 --   docker compose exec postgres psql -U curso -d curso -f /scripts/roles.sql
 -- Se puede correr cuantas veces se quiera, y en varias bases del mismo
@@ -83,6 +83,8 @@ ALTER FUNCTION  prestamos_de(varchar)
     SECURITY DEFINER SET search_path = biblioteca, pg_temp;
 ALTER FUNCTION  cuenta_para_login(varchar)
     SECURITY DEFINER SET search_path = biblioteca, pg_temp;
+ALTER PROCEDURE registrar_lector(varchar, varchar, varchar, varchar, varchar, integer)
+    SECURITY DEFINER SET search_path = biblioteca, pg_temp;
 
 -- ---------------------------------------------------------------------
 -- 5. Fila "lector": ve el catálogo y su propio historial. Nada más.
@@ -96,7 +98,9 @@ GRANT EXECUTE ON FUNCTION prestamos_de(varchar) TO bib_lector;
 --    libros.estado = 'baja'), consulta préstamos y devoluciones, y presta
 --    y recibe SOLO con los procedimientos (no tiene INSERT en prestamos
 --    ni devoluciones). Ve a los usuarios sin el hash y edita sus datos de
---    contacto y su estado (activar, suspender); no crea cuentas.
+--    contacto y su estado (activar, suspender). Registra lectores SOLO con
+--    el procedimiento registrar_lector (no tiene INSERT sobre usuarios:
+--    no puede crear cuentas de otros perfiles).
 -- ---------------------------------------------------------------------
 GRANT SELECT, INSERT ON categorias, autores TO bib_bibliotecario;
 GRANT UPDATE (nombre)  ON categorias, autores TO bib_bibliotecario;
@@ -122,7 +126,8 @@ GRANT SELECT (id_usuario, documento, nombre, correo, telefono, username, rol, es
 GRANT UPDATE (nombre, correo, telefono, estado) ON usuarios TO bib_bibliotecario;
 
 GRANT EXECUTE ON PROCEDURE registrar_prestamo(varchar, varchar, varchar, integer),
-                           registrar_devolucion(integer, date)
+                           registrar_devolucion(integer, date),
+                           registrar_lector(varchar, varchar, varchar, varchar, varchar, integer)
     TO bib_bibliotecario;
 GRANT EXECUTE ON FUNCTION prestamos_de(varchar),
                           lector_en_mora(integer),
