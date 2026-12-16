@@ -3,13 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>API de la biblioteca</title>
+  <meta name="theme-color" content="#f6f7fb">
+  <title>Biblioteca — Gestión y catálogo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
 </head>
 <body>
-  <h1>API de la biblioteca</h1>
-  <p>La API está corriendo. La documentación interactiva está en <a href="/docs">/docs</a>.</p>
-  <p>Esta carpeta (<code>public/</code>) es donde va la GUI del proyecto: lo que se ponga aquí
-     se sirve desde el mismo servidor que la API, así que el navegador puede llamar a
-     <code>fetch('/libros')</code> sin configurar CORS.</p>
+  <main id="app" aria-live="polite">
+    <section class="boot-screen"><span class="brand-mark">B</span><p>Preparando tu biblioteca…</p></section>
+  </main>
+  <div id="toast-region" class="toast-region" aria-live="assertive"></div>
 </body>
 </html>
