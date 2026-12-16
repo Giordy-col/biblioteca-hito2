@@ -32,7 +32,7 @@ docker compose exec postgres psql -U curso -d curso -f /scripts/cuentas-prueba.s
 
 En una base que ya existía (sin volver a correr `init/`), los scripts del Hito 5 se corren a mano, en este orden: `vistas.sql` y luego `roles.sql`.
 
-## Cómo ver la interfaz en localhost
+## Cómo ver la interfaz en localhost (Hito 6)
 
 La interfaz web (`api/public/`) la sirve la misma API, así que basta con levantar la base en Docker y correr la API con Node en el computador. Al final queda en **http://localhost:3000**.
 
@@ -47,7 +47,9 @@ docker compose ps        # curso_postgres debe aparecer como "healthy"
 
 La primera vez (con `postgres/data` vacía) se ejecutan solos los scripts de `postgres/init/`: esquema, programación, vistas y roles `bib_*`.
 
-**2. Cargar los datos y las cuentas de prueba** (solo la primera vez, o cuando se quiera dejar la base como al principio)
+**2. Importar los datos semilla y las cuentas de prueba** (solo la primera vez, o cuando se quiera dejar la base como al principio)
+
+`carga-libros.sql` y `carga-lectores.sql` importan los CSV semilla de `postgres/scripts/datos/` (`libros_semilla.csv` y `lectores_semilla.csv`); `datos-prueba.sql` agrega préstamos y devoluciones de ejemplo, y `cuentas-prueba.sql` las cuentas de administrador y auditor.
 
 ```bash
 docker compose exec postgres psql -U curso -d curso -f /scripts/carga-libros.sql
@@ -108,8 +110,9 @@ Se entra con cualquiera de las [cuentas de prueba](#cuentas-de-prueba), por ejem
 | `postgres/scripts/pruebas-permisos.sql` | Batería de permisos: lo que cada rol debe poder y no poder hacer | 5 |
 | `postgres/scripts/cuentas-prueba.sql` | Cuentas de prueba de administrador y auditor (y limpieza de la batería de la API) | 5 |
 | `api/` | API REST en Node.js (Express) con documentación OpenAPI (ver sección "API") | 5 |
-| `api/public/` | Interfaz web (HTML, CSS y JS) que sirve la misma API en `http://localhost:3000` | 5 |
-| `entregas/` | Entregas de los talleres (S16, S20, S22, S25, S26), documento de normalización y matriz de permisos | 2 a 5 |
+| `api/public/` | Interfaz web (HTML, CSS y JS) que sirve la misma API en `http://localhost:3000` | 6 |
+| `presentacion_final.pptx` | Presentación final del proyecto | 6 |
+| `entregas/` | Entregas de los talleres (S16, S20, S22, S25, S26), documento de normalización y matriz de permisos | 2 a 6 |
 
 ## Lógica en la base de datos
 
@@ -184,7 +187,7 @@ API REST en Node.js (Express 5 + `pg`) en la carpeta [`api/`](api/). La GUI nunc
 
 ### Cómo levantarla
 
-La forma más sencilla, con este repositorio solo, es la de [Cómo ver la interfaz en localhost](#cómo-ver-la-interfaz-en-localhost): PostgreSQL en Docker y la API con Node en el computador.
+La forma más sencilla, con este repositorio solo, es la de [Cómo ver la interfaz en localhost](#cómo-ver-la-interfaz-en-localhost-hito-6): PostgreSQL en Docker y la API con Node en el computador.
 
 Con el entorno Docker completo del curso (que sí trae `node/docker-entrypoint.sh` y la carpeta `node/proyecto/`):
 
