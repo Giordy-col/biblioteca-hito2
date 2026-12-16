@@ -11,7 +11,10 @@ Desde la raíz de este repositorio, que trae su propio `docker-compose.yml`:
 ```bash
 # Los scripts de postgres/init/ (01_esquema, 02_programacion, 03_vistas y
 # 05_roles) solo se ejecutan la primera vez, cuando postgres/data está vacía.
-docker compose up -d
+# Se levanta solo el servicio postgres: node y pgadmin necesitan archivos del
+# entorno del curso (node/docker-entrypoint.sh, pgadmin/servers.json) que no
+# están en este repositorio.
+docker compose up -d postgres
 
 # Carga de datos y pruebas
 docker compose exec postgres psql -U curso -d curso -f /scripts/carga-libros.sql
@@ -29,6 +32,68 @@ docker compose exec postgres psql -U curso -d curso -f /scripts/cuentas-prueba.s
 
 En una base que ya existía (sin volver a correr `init/`), los scripts del Hito 5 se corren a mano, en este orden: `vistas.sql` y luego `roles.sql`.
 
+## Cómo ver la interfaz en localhost
+
+La interfaz web (`api/public/`) la sirve la misma API, así que basta con levantar la base en Docker y correr la API con Node en el computador. Al final queda en **http://localhost:3000**.
+
+**Requisitos:** Docker Desktop abierto y Node.js 20 o superior (`node -v` para comprobarlo).
+
+**1. Levantar solo PostgreSQL** (desde la raíz del repositorio)
+
+```bash
+docker compose up -d postgres
+docker compose ps        # curso_postgres debe aparecer como "healthy"
+```
+
+La primera vez (con `postgres/data` vacía) se ejecutan solos los scripts de `postgres/init/`: esquema, programación, vistas y roles `bib_*`.
+
+**2. Cargar los datos y las cuentas de prueba** (solo la primera vez, o cuando se quiera dejar la base como al principio)
+
+```bash
+docker compose exec postgres psql -U curso -d curso -f /scripts/carga-libros.sql
+docker compose exec postgres psql -U curso -d curso -f /scripts/carga-lectores.sql
+docker compose exec postgres psql -U curso -d curso -f /scripts/datos-prueba.sql
+docker compose exec postgres psql -U curso -d curso -f /scripts/cuentas-prueba.sql
+```
+
+**3. Instalar y arrancar la API**
+
+```bash
+cd api
+npm install       # solo la primera vez
+npm run dev       # o "npm start" si no se quiere recarga automática
+```
+
+Hay que correrla **desde la carpeta `api/`**, porque de ahí toma la carpeta `public/` con la interfaz. La API se conecta a `localhost:5432` por defecto. En la terminal debe aparecer:
+
+```
+Verificando las conexiones a PostgreSQL...
+  autenticador  → rol bib_autenticador (superusuario: no)
+  ...
+API en http://localhost:3000  ·  documentación en http://localhost:3000/docs
+```
+
+**4. Abrir la interfaz**
+
+- Interfaz: **http://localhost:3000**
+- Documentación de la API: http://localhost:3000/docs
+
+Se entra con cualquiera de las [cuentas de prueba](#cuentas-de-prueba), por ejemplo `1000000001` / `1000000001` (lector), `biblio_prueba` / `9000000001` (bibliotecario), `admin_prueba` / `admin2026` (administrador) o `auditor_prueba` / `auditor2026` (auditor).
+
+**Para apagar:** `Ctrl + C` en la terminal de la API y luego `docker compose stop postgres`. Los datos quedan guardados en `postgres/data`; la próxima vez solo hacen falta los pasos 1, 3 y 4.
+
+**Si algo falla:**
+
+| Mensaje | Causa y solución |
+|---|---|
+| `password authentication failed for user "bib_…"` | Faltan los roles: `docker compose exec postgres psql -U curso -d curso -f /scripts/roles.sql` |
+| `ECONNREFUSED 127.0.0.1:5432` | PostgreSQL no está arriba: revisar `docker compose ps` y que Docker Desktop esté abierto |
+| `port is already allocated` (5432) | Hay otro PostgreSQL en el equipo. Crear `.env` con `POSTGRES_PORT=5433`, volver a hacer `docker compose up -d postgres` y arrancar la API con `PGPORT=5433` (en PowerShell: `$env:PGPORT=5433; npm run dev`) |
+| `EADDRINUSE :::3000` | El puerto 3000 está ocupado: arrancar con `PORT=3001` (en PowerShell: `$env:PORT=3001; npm run dev`) y abrir http://localhost:3001 |
+| La página dice "No se pudo conectar con la API" | La terminal de la API se cerró o se detuvo: volver al paso 3 |
+
+> Si en cambio usan el contenedor `node` del entorno del curso, sigan la sección [API › Cómo levantarla](#cómo-levantarla): la interfaz queda en la misma dirección, http://localhost:3000.
+
 ## Estructura
 
 | Carpeta / archivo | Qué es | Hito |
@@ -43,7 +108,8 @@ En una base que ya existía (sin volver a correr `init/`), los scripts del Hito 
 | `postgres/scripts/pruebas-permisos.sql` | Batería de permisos: lo que cada rol debe poder y no poder hacer | 5 |
 | `postgres/scripts/cuentas-prueba.sql` | Cuentas de prueba de administrador y auditor (y limpieza de la batería de la API) | 5 |
 | `api/` | API REST en Node.js (Express) con documentación OpenAPI (ver sección "API") | 5 |
-| `entregas/` | Entregas de los talleres (S16, S20, S22, S25), documento de normalización y matriz de permisos | 2 a 5 |
+| `api/public/` | Interfaz web (HTML, CSS y JS) que sirve la misma API en `http://localhost:3000` | 5 |
+| `entregas/` | Entregas de los talleres (S16, S20, S22, S25, S26), documento de normalización y matriz de permisos | 2 a 5 |
 
 ## Lógica en la base de datos
 
@@ -118,11 +184,14 @@ API REST en Node.js (Express 5 + `pg`) en la carpeta [`api/`](api/). La GUI nunc
 
 ### Cómo levantarla
 
-Con el entorno Docker del curso:
+La forma más sencilla, con este repositorio solo, es la de [Cómo ver la interfaz en localhost](#cómo-ver-la-interfaz-en-localhost): PostgreSQL en Docker y la API con Node en el computador.
+
+Con el entorno Docker completo del curso (que sí trae `node/docker-entrypoint.sh` y la carpeta `node/proyecto/`):
 
 ```bash
-# 1. La base, en este orden (si se recrea el esquema, se pierden los permisos)
-docker compose exec postgres psql -U curso -d curso -f /scripts/01_esquema.sql      # solo si se quiere empezar de cero
+# 1. La base, en este orden (si se recrea el esquema, se pierden los permisos).
+#    Para empezar de cero: docker compose down, vaciar postgres/data y
+#    docker compose up -d postgres (init/ vuelve a crear esquema, vistas y roles).
 docker compose exec postgres psql -U curso -d curso -f /scripts/programacion.sql
 docker compose exec postgres psql -U curso -d curso -f /scripts/vistas.sql
 docker compose exec postgres psql -U curso -d curso -f /scripts/carga-libros.sql
@@ -157,7 +226,7 @@ Si aparece `password authentication failed for user "bib_…"`, falta correr `ro
 ### Documentación y pruebas
 
 - **Documentación interactiva (OpenAPI + Scalar):** `http://localhost:3000/docs`. El documento OpenAPI está en `http://localhost:3000/openapi.json`. Para probar una ruta: `POST /login`, copiar el token y pegarlo como *Bearer*.
-- **Batería automática:** [`api/probar-api.js`](api/probar-api.js) tiene 73 casos. Para cada perfil prueba peticiones que deben pasar y otras que deben fallar con 401, 403, 404, 409 y 422, y compara el código de cada respuesta con el esperado. Antes de correrla hay que recargar `datos-prueba.sql` y `cuentas-prueba.sql`. Se corre con `docker compose exec node node probar-api.js`. La última línea debe ser `73 pasaron, 0 fallaron`.
+- **Batería automática:** [`api/probar-api.js`](api/probar-api.js) tiene 73 casos. Para cada perfil prueba peticiones que deben pasar y otras que deben fallar con 401, 403, 404, 409 y 422, y compara el código de cada respuesta con el esperado. Antes de correrla hay que recargar `datos-prueba.sql` y `cuentas-prueba.sql`. Con la API corriendo, se corre con `npm run probar` desde `api/` (o con `docker compose exec node node probar-api.js` en el entorno del curso). La última línea debe ser `73 pasaron, 0 fallaron`.
 - **Colección manual:** [`api/pruebas.http`](api/pruebas.http), para VS Code con la extensión REST Client.
 
 ### Cuentas de prueba
